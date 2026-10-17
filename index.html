@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="description" content="ブラウザだけで動く、シンプルな電卓（標準・関数電卓・履歴・メモリー）。学習・検証目的の非公式作品です。">
+<title>つくってためそ 電卓 Claude版</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='2' width='22' height='28' rx='4' fill='%230067c0'/%3E%3Crect x='9' y='6' width='14' height='6' rx='1.5' fill='%23fff'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='11' cy='17' r='1.8'/%3E%3Ccircle cx='16' cy='17' r='1.8'/%3E%3Ccircle cx='21' cy='17' r='1.8'/%3E%3Ccircle cx='11' cy='23' r='1.8'/%3E%3Ccircle cx='16' cy='23' r='1.8'/%3E%3Ccircle cx='21' cy='23' r='1.8'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#e9edf2; --win:#f3f3f3; --bar:#eeeeee; --key:#ffffff; --key-h:#f6f6f6; --key-a:#e9e9e9;
+  --fn:#f9f9f9; --fn-h:#f1f1f1; --fn-a:#e5e5e5; --text:#1b1b1b; --muted:#5f5f5f; --line:#e1e1e1;
+  --accent:#0067c0; --accent-h:#1975c5; --accent-a:#3183ca; --on-accent:#ffffff; --err:#c42b1c;
+  --shadow:0 10px 40px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#141414; --win:#202020; --bar:#1c1c1c; --key:#3b3b3b; --key-h:#424242; --key-a:#353535;
+    --fn:#323232; --fn-h:#3a3a3a; --fn-a:#2c2c2c; --text:#ffffff; --muted:#c5c5c5; --line:#2e2e2e;
+    --accent:#4cc2ff; --accent-h:#48b1e8; --accent-a:#42a1d2; --on-accent:#000000; --err:#ff99a4;
+    --shadow:0 10px 40px rgba(0,0,0,.5);
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:"Segoe UI Variable","Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,system-ui,sans-serif;
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+  padding:24px 16px; -webkit-tap-highlight-color:transparent;
+}
+.window{
+  width:100%; max-width:760px; background:var(--win); border-radius:10px; box-shadow:var(--shadow);
+  overflow:hidden; border:1px solid var(--line);
+}
+.titlebar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bar);border-bottom:1px solid var(--line);user-select:none}
+.titlebar svg{flex:none}
+.titlebar h1{font-size:13px;font-weight:600;margin:0;white-space:nowrap}
+.badge{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--accent);color:var(--on-accent);white-space:nowrap}
+.winbtns{margin-left:auto;display:flex;gap:16px;color:var(--muted);font-size:12px}
+.layout{display:flex;align-items:stretch}
+.calc{flex:1 1 auto;min-width:0;padding:8px 8px 10px;display:flex;flex-direction:column}
+.toolbar{display:flex;align-items:center;gap:6px;padding:2px 4px 6px}
+.tabs{display:flex;gap:2px;background:var(--fn);border-radius:8px;padding:3px;border:1px solid var(--line)}
+.tab{border:0;background:transparent;color:var(--text);font:inherit;font-size:14px;padding:6px 12px;border-radius:6px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--key);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.tool{margin-left:auto;display:flex;gap:4px}
+.tbtn{border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;padding:6px 10px;border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:5px}
+.tbtn:hover{background:var(--fn-h)}
+.tbtn svg{width:16px;height:16px}
+#histToggle{display:none}
+
+.display{padding:6px 10px 8px;text-align:right;min-height:118px;display:flex;flex-direction:column;justify-content:flex-end}
+.expr{color:var(--muted);font-size:14px;min-height:20px;white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.expr::-webkit-scrollbar{display:none}
+.main{font-size:46px;font-weight:600;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:clip;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.main.s1{font-size:38px}.main.s2{font-size:30px}.main.s3{font-size:24px}
+.main.error{font-size:26px;color:var(--err);white-space:normal}
+.memline{font-size:12px;color:var(--muted);min-height:16px;display:flex;justify-content:space-between;gap:8px}
+.memline .mbadge{font-weight:700;color:var(--accent)}
+.angle{font-size:12px;color:var(--muted)}
+
+.mem{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin-bottom:4px}
+.mem button{border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;padding:8px 0;border-radius:6px;cursor:pointer}
+.mem button:hover:not(:disabled){background:var(--fn-h)}
+.mem button:disabled{opacity:.35;cursor:default}
+
+.keys{display:grid;gap:3px}
+.keys.sci{grid-template-columns:repeat(5,1fr);margin-bottom:3px}
+.keys.std{grid-template-columns:repeat(4,1fr)}
+.sci-only{display:none}
+.mode-sci .sci-only{display:grid}
+.k{
+  border:1px solid var(--line); border-radius:6px; background:var(--fn); color:var(--text);
+  font:inherit; font-size:17px; min-height:48px; padding:0 2px; cursor:pointer; user-select:none;
+  transition:background .08s; touch-action:manipulation;
+}
+.k:hover{background:var(--fn-h)} .k:active,.k.pressed{background:var(--fn-a);color:var(--muted)}
+.k.num{background:var(--key);font-size:20px;font-weight:600}
+.k.num:hover{background:var(--key-h)} .k.num:active,.k.num.pressed{background:var(--key-a)}
+.k.eq{background:var(--accent);color:var(--on-accent);border-color:transparent;font-size:22px}
+.k.eq:hover{background:var(--accent-h)} .k.eq:active,.k.eq.pressed{background:var(--accent-a);color:var(--on-accent)}
+.k.small{font-size:15px}
+.k sup{font-size:.65em}
+.k:focus-visible,.tab:focus-visible,.tbtn:focus-visible,.mem button:focus-visible,.hitem:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.is-error .k.dis, .is-error .mem button{opacity:.35;pointer-events:none}
+
+.history{flex:0 0 280px;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--win)}
+.hhead{display:flex;align-items:center;padding:12px 14px 6px}
+.hhead h2{font-size:14px;margin:0}
+.hhead .tbtn{margin-left:auto}
+#histClose{display:none}
+.hlist{list-style:none;margin:0;padding:0 6px 6px;overflow-y:auto;flex:1;max-height:520px}
+.hitem{display:block;width:100%;text-align:right;border:0;background:transparent;color:var(--text);font:inherit;padding:8px 10px;border-radius:6px;cursor:pointer}
+.hitem:hover{background:var(--fn-h)}
+.hitem .he{font-size:13px;color:var(--muted);word-break:break-all}
+.hitem .hr{font-size:22px;font-weight:600;word-break:break-all}
+.hempty{color:var(--muted);font-size:13px;padding:8px 14px}
+.hfoot{display:flex;justify-content:flex-end;padding:6px 10px 10px}
+
+.note{font-size:12px;color:var(--muted);margin:14px 0 0;text-align:center;max-width:760px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--win);
+  padding:8px 16px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:.18s}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:759px){
+  body{padding:0 0 12px}
+  .window{border-radius:0;border-left:0;border-right:0;box-shadow:none;max-width:none}
+  .winbtns{display:none}
+  .history{position:fixed;left:0;right:0;bottom:0;max-height:70vh;border-left:0;border-top:1px solid var(--line);
+    border-radius:14px 14px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.25);transform:translateY(105%);visibility:hidden;transition:transform .2s,visibility 0s .2s;z-index:10}
+  .show-history .history{transform:translateY(0);visibility:visible;transition:transform .2s}
+  #histToggle,#histClose{display:flex}
+  .note{padding:0 16px}
+}
+@media (max-width:360px){
+  .k{min-height:44px;font-size:15px}.k.num{font-size:18px}
+  .tab{padding:6px 9px;font-size:13px}
+  .tbtn span{display:none}
+  .main{font-size:40px}
+}
+</style>
+</head>
+<body>
+<div class="window" id="win">
+  <div class="titlebar">
+    <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="2" width="22" height="28" rx="4" fill="#0067c0"/><rect x="9" y="6" width="14" height="6" rx="1.5" fill="#fff"/><g fill="#fff"><circle cx="11" cy="17" r="1.8"/><circle cx="16" cy="17" r="1.8"/><circle cx="21" cy="17" r="1.8"/><circle cx="11" cy="23" r="1.8"/><circle cx="16" cy="23" r="1.8"/><circle cx="21" cy="23" r="1.8"/></g></svg>
+    <h1>つくってためそ 電卓</h1><span class="badge">Claude版</span>
+    <div class="winbtns" aria-hidden="true"><span>―</span><span>□</span><span>✕</span></div>
+  </div>
+  <div class="layout">
+    <main class="calc" id="calc">
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="モード">
+          <button class="tab" role="tab" id="tabStd" aria-selected="true">標準</button>
+          <button class="tab" role="tab" id="tabSci" aria-selected="false">関数電卓</button>
+        </div>
+        <div class="tool">
+          <button class="tbtn" id="copyBtn" title="結果をコピー（Ctrl+C）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5" y="5" width="8.5" height="9" rx="1.5"/><path d="M3 10.5V3.5A1.5 1.5 0 0 1 4.5 2h6"/></svg><span>コピー</span></button>
+          <button class="tbtn" id="histToggle" title="履歴"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg><span>履歴</span></button>
+        </div>
+      </div>
+
+      <div class="display">
+        <div class="memline"><span class="angle sci-angle" id="angleInfo"></span><span id="memInfo"></span></div>
+        <div class="expr" id="expr" aria-label="計算式"></div>
+        <div class="main" id="main" aria-live="polite" aria-label="結果">0</div>
+      </div>
+
+      <div class="mem" id="memRow">
+        <button data-mem="MC" title="メモリーを消去">MC</button>
+        <button data-mem="MR" title="メモリーを呼び出す">MR</button>
+        <button data-mem="M+" title="メモリーに加算">M+</button>
+        <button data-mem="M-" title="メモリーから減算">M−</button>
+        <button data-mem="MS" title="メモリーに保存">MS</button>
+      </div>
+
+      <div class="keys sci sci-only" id="sciKeys">
+        <button class="k small" data-act="angle" id="angleBtn" title="角度の単位を切り替え">DEG</button>
+        <button class="k small dis" data-fn="sin">sin</button>
+        <button class="k small dis" data-fn="cos">cos</button>
+        <button class="k small dis" data-fn="tan">tan</button>
+        <button class="k small dis" data-act="pi" title="円周率">π</button>
+        <button class="k small dis" data-op="^" title="べき乗（^）">x<sup>y</sup></button>
+        <button class="k small dis" data-fn="log" title="常用対数">log</button>
+        <button class="k small dis" data-fn="ln" title="自然対数">ln</button>
+        <button class="k small dis" data-paren="(">(</button>
+        <button class="k small dis" data-paren=")">)</button>
+      </div>
+
+      <div class="keys std">
+        <button class="k dis" data-act="percent" title="パーセント（%）">%</button>
+        <button class="k" data-act="CE" title="入力中の数字を消す（Delete）">CE</button>
+        <button class="k" data-act="C" title="すべて消す（Esc）">C</button>
+        <button class="k" data-act="back" title="1文字消す（Backspace）">⌫</button>
+
+        <button class="k dis" data-fn="inv" title="逆数（R）">¹⁄ₓ</button>
+        <button class="k dis" data-fn="sqr" title="2乗（Q）">x²</button>
+        <button class="k dis" data-fn="sqrt" title="平方根（@）">²√x</button>
+        <button class="k dis" data-op="/" title="割る（/）">÷</button>
+
+        <button class="k num" data-d="7">7</button>
+        <button class="k num" data-d="8">8</button>
+        <button class="k num" data-d="9">9</button>
+        <button class="k dis" data-op="*" title="掛ける（*）">×</button>
+
+        <button class="k num" data-d="4">4</button>
+        <button class="k num" data-d="5">5</button>
+        <button class="k num" data-d="6">6</button>
+        <button class="k dis" data-op="-" title="引く（-）">−</button>
+
+        <button class="k num" data-d="1">1</button>
+        <button class="k num" data-d="2">2</button>
+        <button class="k num" data-d="3">3</button>
+        <button class="k dis" data-op="+" title="足す（+）">+</button>
+
+        <button class="k num dis" data-act="neg" title="符号を切り替え（F9）">±</button>
+        <button class="k num" data-d="0">0</button>
+        <button class="k num dis" data-d=".">.</button>
+        <button class="k eq" data-act="eq" title="計算する（Enter）">=</button>
+      </div>
+    </main>
+
+    <aside class="history" id="history" aria-label="計算履歴">
+      <div class="hhead"><h2>履歴</h2>
+        <button class="tbtn" id="histClose" title="閉じる">✕</button>
+      </div>
+      <ul class="hlist" id="hlist"></ul>
+      <div class="hfoot"><button class="tbtn" id="histClear" title="履歴を消去"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9"/></svg><span>履歴を消去</span></button></div>
+    </aside>
+  </div>
+</div>
+<p class="note">学習・検証目的の非公式作品です。実在のソフトの開発元とは関係ありません。<br>入力した数字や計算はこのブラウザの中だけで処理し、外部には送信しません。</p>
+<div class="toast" id="toast" role="status"></div>
+<noscript><p class="note">この電卓を使うにはJavaScriptを有効にしてください。</p></noscript>
+
+<script>
+(() => {
+'use strict';
+const MAXD = 15;   // 入力は15桁まで（それ以上はJavaScriptの数値で正確に扱えないため）
+const SYM = { '+':'+', '-':'−', '*':'×', '/':'÷', '^':'^' };
+class CalcError extends Error {}
+
+const S = {
+  mode:'std', angle:'deg',
+  entry:'0', label:null, fresh:true, has:false,
+  tokens:[], open:0, just:false, exprText:'',
+  lastOp:null, lastOperand:null, err:null,
+  mem:null, history:[]
+};
+
+const $ = id => document.getElementById(id);
+const NF = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 15 });
+
+/* ---------- 数値の整形 ---------- */
+function norm(x){
+  if (Number.isNaN(x)) throw new CalcError('無効な入力です');
+  if (!Number.isFinite(x)) throw new CalcError('オーバーフローしました');
+  if (x === 0 || Math.abs(x) < 1e-300) return 0;
+  return x;                               // 内部は全桁のまま。丸めは表示のときだけ
+}
+function fmt(n){
+  n = Number(n.toPrecision(15));          // 0.1+0.2 のような小さな誤差は表示で丸める
+  if (Object.is(n, -0)) n = 0;
+  const a = Math.abs(n);
+  if (a !== 0 && (a >= 1e16 || a < 1e-12)){
+    let [m, e] = n.toExponential().split('e');
+    m = String(Number(Number(m).toPrecision(15)));
+    return m + 'e' + e;
+  }
+  return NF.format(n);
+}
+function fmtTyped(s){
+  const neg = s.startsWith('-'); if (neg) s = s.slice(1);
+  const [i, f] = s.split('.');
+  const gi = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return (neg ? '-' : '') + gi + (s.includes('.') ? '.' + f : '');
+}
+const tokLabel = t => t.t === 'num' ? (t.label || fmt(t.v)) : t.t === 'op' ? SYM[t.v] : t.t;
+function exprStr(toks){
+  return toks.map(tokLabel).join(' ').replace(/\( /g, '(').replace(/ \)/g, ')');
+}
+
+/* ---------- 計算 ---------- */
+function calc(a, op, b){
+  let r;
+  switch (op){
+    case '+': r = a + b; break;
+    case '-': r = a - b; break;
+    case '*': r = a * b; break;
+    case '/':
+      if (b === 0) throw new CalcError(a === 0 ? '結果が定義されていません' : '0 で割ることはできません');
+      r = a / b; break;
+    case '^':
+      if (a === 0 && b < 0) throw new CalcError('0 で割ることはできません');
+      r = Math.pow(a, b);
+      if (Number.isNaN(r)) throw new CalcError('無効な入力です');
+      break;
+  }
+  // 足し算・引き算は、大きいほうの数の15桁目までで丸めて、2進数の誤差のゴミ（100−99.99 など）を消す
+  if (op === '+' || op === '-'){
+    const m = Math.max(Math.abs(a), Math.abs(b));
+    if (Math.abs(r) <= m * 1e-14) r = 0;
+    else if (m > 0){
+      const dec = 15 - (Math.floor(Math.log10(m)) + 1);
+      if (dec >= 0 && dec <= 100) r = Number(r.toFixed(dec));
+    }
+  }
+  return norm(r);
+}
+function evalTokens(toks){
+  const out = [], ops = [];
+  const prec = { '+':1, '-':1, '*':2, '/':2, '^':3 };
+  const apply = () => { const op = ops.pop(); const b = out.pop(), a = out.pop(); out.push(calc(a, op, b)); };
+  for (const t of toks){
+    if (t.t === 'num') out.push(t.v);
+    else if (t.t === 'op'){
+      while (ops.length){
+        const top = ops[ops.length - 1];
+        if (top === '(') break;
+        if (prec[top] > prec[t.v] || (prec[top] === prec[t.v] && t.v !== '^')) apply(); else break;
+      }
+      ops.push(t.v);
+    } else if (t.t === '(') ops.push('(');
+    else if (t.t === ')'){
+      while (ops.length && ops[ops.length - 1] !== '(') apply();
+      ops.pop();
+    }
+  }
+  while (ops.length){ if (ops[ops.length - 1] === '('){ ops.pop(); continue; } apply(); }
+  return out.length ? out[0] : 0;
+}
+
+const isDeg = () => S.angle === 'deg';
+const toRad = x => isDeg() ? x * Math.PI / 180 : x;
+const tiny = r => Math.abs(r) < 1e-15 ? 0 : r;
+const UN = {
+  sqrt:{ lab:'√', f:x => { if (x < 0) throw new CalcError('無効な入力です'); return Math.sqrt(x); } },
+  sqr: { lab:'sqr', f:x => x * x },
+  inv: { lab:'1/', f:x => { if (x === 0) throw new CalcError('0 で割ることはできません'); return 1 / x; } },
+  sin: { lab:'sin', f:x => (isDeg() && x % 180 === 0) ? 0 : tiny(Math.sin(toRad(x))) },
+  cos: { lab:'cos', f:x => (isDeg() && (x - 90) % 180 === 0) ? 0 : tiny(Math.cos(toRad(x))) },
+  tan: { lab:'tan', f:x => {
+    if (isDeg()){ if ((x - 90) % 180 === 0) throw new CalcError('無効な入力です'); if (x % 180 === 0) return 0; }
+    const r = Math.tan(toRad(x)); if (!Number.isFinite(r) || Math.abs(r) > 1e15) throw new CalcError('無効な入力です');
+    return tiny(r);
+  } },
+  log: { lab:'log', f:x => { if (x <= 0) throw new CalcError('無効な入力です'); return Math.log10(x); } },
+  ln:  { lab:'ln',  f:x => { if (x <= 0) throw new CalcError('無効な入力です'); return Math.log(x); } },
+};
+
+/* ---------- 状態の操作 ---------- */
+function resetAll(){
+  Object.assign(S, { entry:'0', label:null, fresh:true, has:false, tokens:[], open:0, just:false,
+    exprText:'', lastOp:null, lastOperand:null, err:null });
+}
+function startNewIfJust(){
+  if (S.just){ S.tokens = []; S.open = 0; S.just = false; S.exprText = ''; }
+}
+function exprLine(){
+  if (S.exprText) return S.exprText;
+  let s = exprStr(S.tokens);
+  if (S.label && S.has) s += (s ? ' ' : '') + S.label;
+  return s;
+}
+function handleErr(e){
+  if (!(e instanceof CalcError)) throw e;
+  S.exprText = exprLine();
+  S.err = e.message;
+}
+function setEntryNum(r){ S.entry = String(r); S.label = null; }
+function pushEntry(){
+  const last = S.tokens[S.tokens.length - 1];
+  if (last && last.t === ')') S.tokens.push({ t:'op', v:'*' });
+  S.tokens.push({ t:'num', v:Number(S.entry), label:S.label });
+}
+
+function inputDigit(d){
+  if (S.err) resetAll();
+  startNewIfJust();
+  if (S.fresh){
+    S.entry = d === '.' ? '0.' : d;
+    S.fresh = false;
+  } else if (d === '.'){
+    if (S.entry.includes('.')) return render();
+    S.entry += '.';
+  } else {
+    const digits = S.entry.replace(/[-.]/g, '').length;
+    if (digits >= MAXD) return render();
+    if (S.entry === '0') S.entry = d;
+    else if (S.entry === '-0') S.entry = '-' + d;
+    else S.entry += d;
+  }
+  S.label = null; S.has = true;
+  render();
+}
+
+function inputOp(o){
+  if (S.err) return;
+  if (o === '^' && S.mode !== 'sci') return;
+  try {
+    if (S.just){ S.just = false; S.exprText = ''; S.tokens = []; S.open = 0; }
+    if (S.mode === 'std'){
+      const t = S.tokens;
+      if (t.length === 2){
+        if (S.has){
+          const r = calc(t[0].v, t[1].v, Number(S.entry));
+          setEntryNum(r);
+          S.tokens = [{ t:'num', v:r }, { t:'op', v:o }];
+        } else t[1].v = o;
+      } else {
+        S.tokens = [{ t:'num', v:Number(S.entry), label:S.label }, { t:'op', v:o }];
+      }
+    } else {
+      const last = S.tokens[S.tokens.length - 1];
+      if (S.has) pushEntry();
+      else if (!last || last.t === '(') S.tokens.push({ t:'num', v:Number(S.entry), label:S.label });
+      else if (last.t === 'op'){ last.v = o; S.fresh = true; return render(); }
+      S.tokens.push({ t:'op', v:o });
+    }
+    S.has = false; S.fresh = true; S.label = null;
+  } catch (e){ handleErr(e); }
+  render();
+}
+
+function finish(text, r, addHist){
+  S.exprText = text; setEntryNum(r);
+  S.tokens = []; S.open = 0; S.has = true; S.fresh = true; S.just = true;
+  if (addHist) addHistory(text, r);
+  render();
+}
+
+function equals(){
+  if (S.err){ resetAll(); return render(); }
+  try {
+    if (S.mode === 'std'){
+      const t = S.tokens; let a, op, b, aL, bL;
+      if (t.length === 2){
+        a = t[0].v; aL = t[0].label || fmt(a); op = t[1].v;
+        if (S.has){ b = Number(S.entry); bL = S.label || fmt(b); } else { b = a; bL = fmt(b); }
+      } else if (S.just && S.lastOp !== null){
+        a = Number(S.entry); aL = fmt(a); op = S.lastOp; b = S.lastOperand; bL = fmt(b);
+      } else {
+        const v = Number(S.entry);
+        return finish(`${S.label || fmt(v)} =`, norm(v), false);
+      }
+      const r = calc(a, op, b);
+      S.lastOp = op; S.lastOperand = b;
+      finish(`${aL} ${SYM[op]} ${bL} =`, r, true);
+    } else {
+      const toks = S.tokens.slice();
+      if (S.just && toks.length === 0 && S.lastOp !== null){
+        const a = Number(S.entry);
+        const r = calc(a, S.lastOp, S.lastOperand);
+        return finish(`${fmt(a)} ${SYM[S.lastOp]} ${fmt(S.lastOperand)} =`, r, true);
+      }
+      const last = toks[toks.length - 1];
+      if (S.has || !last || last.t === 'op' || last.t === '('){
+        if (last && last.t === ')') toks.push({ t:'op', v:'*' });
+        toks.push({ t:'num', v:Number(S.entry), label:S.label });
+      }
+      for (let i = 0; i < S.open; i++) toks.push({ t:')' });
+      if (toks.length === 1) return finish(`${tokLabel(toks[0])} =`, norm(toks[0].v), false);
+      const r = evalTokens(toks);
+      const n = toks.length;
+      if (n >= 3 && toks[n-1].t === 'num' && toks[n-2].t === 'op'){ S.lastOp = toks[n-2].v; S.lastOperand = toks[n-1].v; }
+      else S.lastOp = null;
+      finish(exprStr(toks) + ' =', r, true);
+    }
+  } catch (e){ handleErr(e); render(); }
+}
+
+function unary(name){
+  if (S.err) return;
+  try {
+    const x = Number(S.entry);
+    const r = norm(UN[name].f(x));
+    const inner = S.label || fmt(x);
+    if (S.just){ S.tokens = []; S.open = 0; S.just = false; S.exprText = ''; }
+    S.label = `${UN[name].lab}(${inner})`;
+    S.entry = String(r); S.has = true; S.fresh = true;
+  } catch (e){ handleErr(e); }
+  render();
+}
+
+function percent(){
+  if (S.err) return;
+  const x = Number(S.entry);
+  const t = S.tokens, last = t[t.length - 1], prev = t[t.length - 2];
+  let r = (last && last.t === 'op' && prev && prev.t === 'num' && (last.v === '+' || last.v === '-'))
+    ? prev.v * x / 100 : x / 100;
+  try { r = norm(r); } catch (e){ handleErr(e); return render(); }
+  if (S.just){ S.tokens = []; S.open = 0; S.just = false; S.exprText = ''; }
+  setEntryNum(r); S.has = true; S.fresh = true;
+  render();
+}
+
+function negate(){
+  if (S.err) return;
+  if (!S.fresh){
+    if (S.entry !== '0' && S.entry !== '0.')
+      S.entry = S.entry.startsWith('-') ? S.entry.slice(1) : '-' + S.entry;
+    return render();
+  }
+  const x = Number(S.entry);
+  if (x === 0) return render();
+  if (S.just){ S.tokens = []; S.open = 0; S.just = false; S.exprText = ''; }
+  S.label = `negate(${S.label || fmt(x)})`;
+  S.entry = String(-x); S.has = true;
+  render();
+}
+
+function insertPi(){
+  if (S.err) return;
+  startNewIfJust();
+  S.entry = String(Math.PI); S.label = 'π'; S.has = true; S.fresh = true;
+  render();
+}
+
+function paren(p){
+  if (S.err || S.mode !== 'sci') return;
+  if (p === '('){
+    if (S.just){ S.tokens = []; S.open = 0; S.just = false; S.exprText = ''; S.has = false; }
+    const last = S.tokens[S.tokens.length - 1];
+    if (S.has){ pushEntry(); S.tokens.push({ t:'op', v:'*' }); }
+    else if (last && last.t === ')') S.tokens.push({ t:'op', v:'*' });
+    S.tokens.push({ t:'(' }); S.open++;
+    S.has = false; S.fresh = true; S.label = null;
+  } else {
+    if (S.open === 0) return;
+    const last = S.tokens[S.tokens.length - 1];
+    if (S.has || last.t === 'op' || last.t === '(') pushEntry();
+    S.tokens.push({ t:')' }); S.open--;
+    let depth = 0, i = S.tokens.length - 1;
+    for (; i >= 0; i--){
+      const t = S.tokens[i];
+      if (t.t === ')') depth++;
+      else if (t.t === '('){ depth--; if (depth === 0) break; }
+    }
+    try { setEntryNum(evalTokens(S.tokens.slice(i))); } catch (e){ handleErr(e); }
+    S.has = false; S.fresh = true; S.label = null;
+  }
+  render();
+}
+
+function clearEntry(){
+  if (S.err){ resetAll(); return render(); }
+  if (S.just){ resetAll(); return render(); }
+  S.entry = '0'; S.label = null; S.fresh = true; S.has = true;
+  render();
+}
+function clearAll(){ resetAll(); render(); }
+function backspace(){
+  if (S.err){ resetAll(); return render(); }
+  if (S.fresh){ if (S.just){ S.exprText = ''; S.tokens = []; } return render(); }
+  let e = S.entry.slice(0, -1);
+  if (e === '' || e === '-' || e === '-0') e = '0';
+  S.entry = e;
+  render();
+}
+
+/* ---------- メモリー ---------- */
+function memory(cmd){
+  if (S.err) return;
+  const x = Number(S.entry);
+  try {
+    if (cmd === 'MC') S.mem = null;
+    else if (cmd === 'MS') S.mem = norm(x);
+    else if (cmd === 'M+') S.mem = norm((S.mem || 0) + x);
+    else if (cmd === 'M-') S.mem = norm((S.mem || 0) - x);
+    else if (cmd === 'MR'){
+      if (S.mem === null) return;
+      startNewIfJust();
+      setEntryNum(S.mem); S.has = true;
+    }
+  } catch (e){ handleErr(e); }
+  S.fresh = true;
+  render();
+}
+
+/* ---------- 履歴 ---------- */
+function addHistory(expr, result){
+  S.history.unshift({ expr, result });
+  if (S.history.length > 100) S.history.pop();
+  renderHistory();
+}
+function renderHistory(){
+  const ul = $('hlist'); ul.textContent = '';
+  if (!S.history.length){
+    const li = document.createElement('li'); li.className = 'hempty'; li.textContent = 'まだ履歴がありません';
+    ul.appendChild(li); $('histClear').disabled = true; return;
+  }
+  $('histClear').disabled = false;
+  S.history.forEach(h => {
+    const li = document.createElement('li');
+    const b = document.createElement('button'); b.className = 'hitem'; b.type = 'button';
+    b.title = 'この結果を呼び出す';
+    const e = document.createElement('div'); e.className = 'he'; e.textContent = h.expr;
+    const r = document.createElement('div'); r.className = 'hr'; r.textContent = fmt(h.result);
+    b.append(e, r);
+    b.addEventListener('click', () => {
+      resetAll();
+      S.entry = String(h.result); S.has = true; S.fresh = true; S.just = true; S.exprText = h.expr;
+      document.body.classList.remove('show-history');
+      render();
+    });
+    li.appendChild(b); ul.appendChild(li);
+  });
+}
+
+/* ---------- 表示 ---------- */
+function render(){
+  const main = $('main'), win = $('win');
+  win.classList.toggle('is-error', !!S.err);
+  if (S.err){
+    main.textContent = S.err; main.className = 'main error';
+  } else {
+    const txt = S.fresh ? fmt(Number(S.entry)) : fmtTyped(S.entry);
+    main.textContent = txt;
+    const len = txt.length;
+    main.className = 'main' + (len > 22 ? ' s3' : len > 17 ? ' s2' : len > 13 ? ' s1' : '');
+  }
+  const ex = $('expr'); ex.textContent = exprLine(); ex.scrollLeft = ex.scrollWidth;
+  $('memInfo').innerHTML = '';
+  if (S.mem !== null){
+    const b = document.createElement('span'); b.className = 'mbadge'; b.textContent = 'M ';
+    $('memInfo').append(b, document.createTextNode('メモリー: ' + fmt(S.mem)));
+  }
+  document.querySelectorAll('[data-mem="MC"],[data-mem="MR"]').forEach(b => b.disabled = S.mem === null);
+  $('angleBtn').textContent = isDeg() ? 'DEG' : 'RAD';
+  $('angleInfo').textContent = S.mode === 'sci' ? (isDeg() ? '角度: 度 (DEG)' : '角度: ラジアン (RAD)') : '';
+}
+
+function setMode(m){
+  S.mode = m;
+  $('calc').classList.toggle('mode-sci', m === 'sci');
+  $('tabStd').setAttribute('aria-selected', String(m === 'std'));
+  $('tabSci').setAttribute('aria-selected', String(m === 'sci'));
+  const keepEntry = S.err ? '0' : String(Number(S.entry));
+  resetAll(); S.entry = keepEntry; S.has = keepEntry !== '0';
+  try { localStorage.setItem('ttc-mode', m); } catch (e){}
+  render();
+}
+
+/* ---------- コピー・貼り付け ---------- */
+let toastTimer;
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+}
+function copyText(){ return S.err ? '' : (S.fresh ? fmt(Number(S.entry)) : fmtTyped(S.entry)).replace(/,/g, ''); }
+async function copyResult(){
+  const text = copyText();
+  if (!text){ toast('コピーできる結果がありません'); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e){
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_){}
+    ta.remove();
+    if (!ok){ toast('コピーできませんでした'); return; }
+  }
+  window.__lastCopied = text;
+  toast(`「${text}」をコピーしました`);
+}
+document.addEventListener('paste', e => {
+  const raw = (e.clipboardData && e.clipboardData.getData('text')) || '';
+  const t = raw.replace(/[０-９．－＋]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[,\s]/g, '');
+  e.preventDefault();
+  if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t) && Number.isFinite(Number(t))){
+    if (S.err) resetAll();
+    startNewIfJust();
+    setEntryNum(Number(t)); S.has = true; S.fresh = true; render();
+  } else toast('数字として貼り付けできませんでした');
+});
+
+/* ---------- ボタン ---------- */
+document.querySelector('.layout').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.d !== undefined) inputDigit(d.d);
+  else if (d.op) inputOp(d.op);
+  else if (d.fn) unary(d.fn);
+  else if (d.paren) paren(d.paren);
+  else if (d.mem) memory(d.mem);
+  else if (d.act){
+    ({ C:clearAll, CE:clearEntry, back:backspace, eq:equals, neg:negate, percent, pi:insertPi,
+       angle:() => { S.angle = isDeg() ? 'rad' : 'deg'; render(); } })[d.act]();
+  } else return;
+  if (e.detail > 0) b.blur();
+});
+$('tabStd').addEventListener('click', () => setMode('std'));
+$('tabSci').addEventListener('click', () => setMode('sci'));
+$('copyBtn').addEventListener('click', copyResult);
+$('histToggle').addEventListener('click', () => document.body.classList.toggle('show-history'));
+$('histClose').addEventListener('click', () => document.body.classList.remove('show-history'));
+$('histClear').addEventListener('click', () => { S.history = []; renderHistory(); toast('履歴を消去しました'); });
+
+/* ---------- キーボード ---------- */
+function flash(sel){
+  const b = document.querySelector(sel); if (!b) return;
+  b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 110);
+}
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.isComposing) return;
+  const k = e.key;
+  if (e.ctrlKey || e.metaKey){
+    if ((k === 'c' || k === 'C') && !String(window.getSelection())){ e.preventDefault(); copyResult(); }
+    return;
+  }
+  let sel = null;
+  if (/^[0-9]$/.test(k)){ inputDigit(k); sel = `[data-d="${k}"]`; }
+  else if (k === '.' || k === ',' || k === 'Decimal'){ inputDigit('.'); sel = '[data-d="."]'; }
+  else if (k === '+' || k === '-' || k === '*' || k === '/'){ inputOp(k); sel = `[data-op="${k}"]`; }
+  else if (k === '^'){ if (S.mode !== 'sci') return; inputOp('^'); sel = '[data-op="^"]'; }
+  else if (k === 'Enter' || k === '='){ equals(); sel = '[data-act="eq"]'; }
+  else if (k === 'Escape'){ if (document.body.classList.contains('show-history')){ document.body.classList.remove('show-history'); } else { clearAll(); sel = '[data-act="C"]'; } }
+  else if (k === 'Backspace'){ backspace(); sel = '[data-act="back"]'; }
+  else if (k === 'Delete'){ clearEntry(); sel = '[data-act="CE"]'; }
+  else if (k === '%'){ percent(); sel = '[data-act="percent"]'; }
+  else if (k === '(' || k === ')'){ if (S.mode !== 'sci') return; paren(k); sel = `[data-paren="${k}"]`; }
+  else if (k === 'r' || k === 'R'){ unary('inv'); sel = '[data-fn="inv"]'; }
+  else if (k === 'q' || k === 'Q'){ unary('sqr'); sel = '[data-fn="sqr"]'; }
+  else if (k === '@'){ unary('sqrt'); sel = '[data-fn="sqrt"]'; }
+  else if (k === 'F9'){ negate(); sel = '[data-act="neg"]'; }
+  else return;
+  e.preventDefault();
+  flash(sel);
+});
+
+/* ---------- 起動 ---------- */
+let saved = 'std';
+try { saved = localStorage.getItem('ttc-mode') === 'sci' ? 'sci' : 'std'; } catch (e){}
+setMode(saved);
+renderHistory();
+})();
+</script>
+</body>
+</html>
